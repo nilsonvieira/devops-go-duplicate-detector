@@ -19,24 +19,24 @@ func NewFileScanner() *FileScanner {
 // FindEmptyDirectories encontra diretórios vazios no sistema de arquivos
 func (fs *FileScanner) FindEmptyDirectories(directory string, recursive bool) ([]string, error) {
 	var emptyDirs []string
-	
+
 	err := fs.walkDirectoryForEmpty(directory, recursive, func(path string, info os.FileInfo) error {
 		if !info.IsDir() {
 			return nil
 		}
-		
+
 		isEmpty, err := fs.isDirectoryEmpty(path)
 		if err != nil {
 			return err
 		}
-		
+
 		if isEmpty {
 			emptyDirs = append(emptyDirs, path)
 		}
-		
+
 		return nil
 	})
-	
+
 	return emptyDirs, err
 }
 
@@ -141,6 +141,11 @@ func (fs *FileScanner) walkDirectory(directory string, recursive bool, fn func(s
 	}
 
 	return nil
+}
+
+// CalculateFileHash calcula o hash SHA-256 de um arquivo (método público)
+func (fs *FileScanner) CalculateFileHash(filePath string) (string, error) {
+	return fs.calculateFileHash(filePath)
 }
 
 // calculateFileHash calcula o hash SHA-256 de um arquivo

@@ -14,12 +14,13 @@ import (
 )
 
 type Config struct {
-	Directory  string
-	Recursive  bool
-	DryRun     bool
-	Verbose    bool
-	OutputFile string
-	NilFolders bool
+	Directory    string
+	Recursive    bool
+	DryRun       bool
+	Verbose      bool
+	OutputFile   string
+	NilFolders   bool
+	UnionFolders []string
 }
 
 // DeletedFileInfo armazena informações sobre arquivos deletados
@@ -39,8 +40,12 @@ func main() {
 	}
 
 	if config.Verbose {
-		fmt.Printf("Iniciando detecção de duplicados em: %s\n", config.Directory)
-		fmt.Printf("Modo recursivo: %t\n", config.Recursive)
+		if len(config.UnionFolders) > 0 {
+			fmt.Printf("Iniciando mesclagem de pastas: %v\n", config.UnionFolders)
+		} else {
+			fmt.Printf("Iniciando detecção de duplicados em: %s\n", config.Directory)
+			fmt.Printf("Modo recursivo: %t\n", config.Recursive)
+		}
 		fmt.Printf("Modo dry-run: %t\n", config.DryRun)
 		fmt.Printf("Buscar pastas vazias: %t\n", config.NilFolders)
 		fmt.Println()
@@ -48,7 +53,15 @@ func main() {
 
 	// Criar instâncias dos serviços
 	fileScanner := filesystem.NewFileScanner()
-	
+
+	// Processar union-folder se especificado
+	if len(config.UnionFolders) > 0 {
+		if err := processUnionFolders(config, fileScanner); err != nil {
+			log.Fatalf("Erro ao processar mesclagem de pastas: %v", err)
+		}
+		return
+	}
+
 	// Processar pastas vazias se solicitado
 	if config.NilFolders {
 		emptyDirs, err := fileScanner.FindEmptyDirectories(config.Directory, config.Recursive)
@@ -84,7 +97,7 @@ func main() {
 
 	// Escanear arquivos para detecção de duplicados
 	duplicateDetector := detector.NewDuplicateDetector()
-	
+
 	files, err := fileScanner.ScanDirectory(config.Directory, config.Recursive)
 	if err != nil {
 		log.Fatalf("Erro ao escanear diretório: %v", err)
@@ -165,6 +178,7 @@ func main() {
 
 func parseFlags() *Config {
 	config := &Config{}
+	var unionFoldersFlag string
 
 	flag.StringVar(&config.Directory, "directory", "", "Diretório para busca de duplicados (obrigatório)")
 	flag.BoolVar(&config.Recursive, "recursive", false, "Busca recursiva em subdiretórios")
@@ -172,6 +186,7 @@ func parseFlags() *Config {
 	flag.BoolVar(&config.Verbose, "verbose", false, "Exibe informações detalhadas")
 	flag.StringVar(&config.OutputFile, "output", "", "Arquivo para salvar lista de arquivos deletados")
 	flag.BoolVar(&config.NilFolders, "nil-folders", false, "Busca e remove pastas vazias")
+	flag.StringVar(&unionFoldersFlag, "union-folder", "", "Mescla pastas duplicadas (ex: --union-folder \"A2H SOLUTIONS\" \"A2H SOLUTIONS (1)\")")
 
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Uso: %s [opções]\n\n", os.Args[0])
@@ -184,24 +199,55 @@ func parseFlags() *Config {
 		fmt.Fprintf(os.Stderr, "  %s --directory /home/user/Downloads --dry-run --verbose\n", os.Args[0])
 		fmt.Fprintf(os.Stderr, "  %s --directory /home/user/Downloads --output deleted_files.txt\n", os.Args[0])
 		fmt.Fprintf(os.Stderr, "  %s --directory /home/user/Downloads --nil-folders\n", os.Args[0])
+		fmt.Fprintf(os.Stderr, "  %s --directory /home/user/Downloads --union-folder \"A2H SOLUTIONS\" \"A2H SOLUTIONS (1)\"\n", os.Args[0])
 	}
 
 	flag.Parse()
+
+	// Processar argumentos da union-folder
+	if unionFoldersFlag != "" {
+		// Parse dos argumentos restantes para union-folder
+		args := flag.Args()
+		if len(args) > 0 {
+			config.UnionFolders = append([]string{unionFoldersFlag}, args...)
+		} else {
+			config.UnionFolders = []string{unionFoldersFlag}
+		}
+	}
+
 	return config
 }
 
 func validateConfig(config *Config) error {
-	if config.Directory == "" {
-		return fmt.Errorf("o parâmetro --directory é obrigatório")
+	// Se union-folder está sendo usado, directory não é obrigatório
+	if len(config.UnionFolders) == 0 && config.Directory == "" {
+		return fmt.Errorf("o parâmetro --directory é obrigatório (ou use --union-folder)")
 	}
 
-	info, err := os.Stat(config.Directory)
-	if err != nil {
-		return fmt.Errorf("erro ao acessar diretório %s: %v", config.Directory, err)
+	// Validar union-folders se especificado
+	if len(config.UnionFolders) > 0 {
+		if len(config.UnionFolders) < 2 {
+			return fmt.Errorf("--union-folder requer pelo menos 2 nomes de pastas")
+		}
+		// Validar se as pastas existem
+		for _, folderName := range config.UnionFolders {
+			if folderName == "" {
+				return fmt.Errorf("nome de pasta não pode estar vazio")
+			}
+		}
+		return nil
 	}
 
-	if !info.IsDir() {
-		return fmt.Errorf("%s não é um diretório", config.Directory)
+	// Validação normal para directory
+	if config.Directory != "" {
+		info, err := os.Stat(config.Directory)
+		if err != nil {
+			return fmt.Errorf("erro ao acessar diretório %s: %v", config.Directory, err)
+		}
+
+		if !info.IsDir() {
+			return fmt.Errorf("%s não é um diretório", config.Directory)
+		}
 	}
 
 	return nil
@@ -280,6 +326,219 @@ func saveOutputFile(filename string, deletedFiles []DeletedFileInfo, dryRun bool
 			}
 			return "liberado"
 		}(), formatBytes(totalSize))
+
+	return nil
+}
+
+// processUnionFolders processa a mesclagem de pastas duplicadas
+func processUnionFolders(config *Config, fileScanner *filesystem.FileScanner) error {
+	currentDir, err := os.Getwd()
+	if err != nil {
+		return fmt.Errorf("erro ao obter diretório atual: %v", err)
+	}
+
+	originalFolder := config.UnionFolders[0]
+	duplicateFolders := config.UnionFolders[1:]
+
+	originalPath := filepath.Join(currentDir, originalFolder)
+
+	// Verificar se a pasta original existe
+	if _, err := os.Stat(originalPath); os.IsNotExist(err) {
+		return fmt.Errorf("pasta original não encontrada: %s", originalPath)
+	}
+
+	if config.Verbose {
+		fmt.Printf("Pasta original: %s\n", originalPath)
+		fmt.Printf("Pastas duplicadas: %v\n", duplicateFolders)
+		fmt.Println()
+	}
+
+	totalMoved := 0
+	totalSize := int64(0)
+	var movedFiles []string
+
+	// Processar cada pasta duplicada
+	for _, duplicateFolder := range duplicateFolders {
+		duplicatePath := filepath.Join(currentDir, duplicateFolder)
+
+		if _, err := os.Stat(duplicatePath); os.IsNotExist(err) {
+			fmt.Printf("AVISO: Pasta duplicada não encontrada: %s\n", duplicatePath)
+			continue
+		}
+
+		if config.Verbose {
+			fmt.Printf("Processando pasta: %s\n", duplicatePath)
+		}
+
+		// Escanear arquivos na pasta duplicada
+		files, err := fileScanner.ScanDirectory(duplicatePath, true)
+		if err != nil {
+			return fmt.Errorf("erro ao escanear pasta %s: %v", duplicatePath, err)
+		}
+
+		// Mover arquivos únicos
+		moved, size, err := moveUniqueFiles(originalPath, duplicatePath, files, config.DryRun, config.Verbose)
+		if err != nil {
+			return fmt.Errorf("erro ao mover arquivos de %s: %v", duplicatePath, err)
+		}
+
+		totalMoved += moved
+		totalSize += size
+		movedFiles = append(movedFiles, fmt.Sprintf("De %s: %d arquivos", duplicateFolder, moved))
+
+		// Remover pasta vazia após movimentação (se não for dry-run)
+		if !config.DryRun {
+			if err := removeFolderIfEmpty(duplicatePath, config.Verbose); err != nil {
+				fmt.Printf("AVISO: Erro ao remover pasta vazia %s: %v\n", duplicatePath, err)
+			}
+		}
+	}
+
+	// Exibir resumo
+	fmt.Printf("\nResumo da mesclagem:\n")
+	if config.DryRun {
+		fmt.Printf("- Arquivos que seriam movidos: %d\n", totalMoved)
+		fmt.Printf("- Espaço que seria reorganizado: %s\n", formatBytes(totalSize))
+		fmt.Println("- Execute sem --dry-run para realizar a mesclagem")
+	} else {
+		fmt.Printf("- Arquivos movidos: %d\n", totalMoved)
+		fmt.Printf("- Espaço reorganizado: %s\n", formatBytes(totalSize))
+	}
+
+	for _, info := range movedFiles {
+		fmt.Printf("- %s\n", info)
+	}
+
+	return nil
+}
+
+// moveUniqueFiles move arquivos únicos de origem para destino
+func moveUniqueFiles(originalPath, duplicatePath string, files []*filesystem.FileInfo, dryRun, verbose bool) (int, int64, error) {
+	moved := 0
+	totalSize := int64(0)
+
+	for _, file := range files {
+		// Calcular caminho relativo do arquivo em relação à pasta duplicada
+		relPath, err := filepath.Rel(duplicatePath, file.Path)
+		if err != nil {
+			continue
+		}
+
+		// Caminho de destino na pasta original
+		destPath := filepath.Join(originalPath, relPath)
+
+		// Verificar se arquivo já existe no destino
+		if _, err := os.Stat(destPath); err == nil {
+			// Arquivo já existe, comparar hashes
+			fileScanner := filesystem.NewFileScanner()
+			destHash, err := fileScanner.CalculateFileHash(destPath)
+			if err != nil {
+				if verbose {
+					fmt.Printf("  ERRO ao calcular hash de %s: %v\n", destPath, err)
+				}
+				continue
+			}
+
+			if file.Hash == destHash {
+				// Arquivo duplicado, remover da pasta duplicada
+				if dryRun {
+					fmt.Printf("  SERIA REMOVIDO (duplicado): %s\n", file.Path)
+				} else {
+					if err := os.Remove(file.Path); err != nil {
+						if verbose {
+							fmt.Printf("  ERRO ao remover %s: %v\n", file.Path, err)
+						}
+					} else {
+						fmt.Printf("  REMOVIDO (duplicado): %s\n", file.Path)
+					}
+				}
+			} else {
+				// Arquivo diferente, mover com novo nome
+				destPath = generateUniqueName(destPath)
+				if err := moveFile(file.Path, destPath, dryRun, verbose); err != nil {
+					if verbose {
+						fmt.Printf("  ERRO ao mover %s: %v\n", file.Path, err)
+					}
+				} else {
+					moved++
+					totalSize += file.Size
+				}
+			}
+		} else {
+			// Arquivo não existe no destino, mover
+			if err := moveFile(file.Path, destPath, dryRun, verbose); err != nil {
+				if verbose {
+					fmt.Printf("  ERRO ao mover %s: %v\n", file.Path, err)
+				}
+			} else {
+				moved++
+				totalSize += file.Size
+			}
+		}
+	}
+
+	return moved, totalSize, nil
+}
+
+// moveFile move um arquivo de origem para destino
+func moveFile(srcPath, destPath string, dryRun, verbose bool) error {
+	// Criar diretórios necessários
+	destDir := filepath.Dir(destPath)
+	if !dryRun {
+		if err := os.MkdirAll(destDir, 0755); err != nil {
+			return err
+		}
+	}
+
+	if dryRun {
+		fmt.Printf("  SERIA MOVIDO: %s -> %s\n", srcPath, destPath)
+	} else {
+		if err := os.Rename(srcPath, destPath); err != nil {
+			return err
+		}
+		if verbose {
+			fmt.Printf("  MOVIDO: %s -> %s\n", srcPath, destPath)
+		}
+	}
+
+	return nil
+}
+
+// generateUniqueName gera um nome único para evitar conflitos
+func generateUniqueName(path string) string {
+	dir := filepath.Dir(path)
+	name := filepath.Base(path)
+	ext := filepath.Ext(name)
+	nameWithoutExt := strings.TrimSuffix(name, ext)
+
+	counter := 1
+	for {
+		newName := fmt.Sprintf("%s (%d)%s", nameWithoutExt, counter, ext)
+		newPath := filepath.Join(dir, newName)
+		if _, err := os.Stat(newPath); os.IsNotExist(err) {
+			return newPath
+		}
+		counter++
+	}
+}
+
+// removeFolderIfEmpty remove uma pasta se ela estiver vazia
+func removeFolderIfEmpty(path string, verbose bool) error {
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return err
+	}
+
+	if len(entries) == 0 {
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+		if verbose {
+			fmt.Printf("  PASTA VAZIA REMOVIDA: %s\n", path)
+		}
+	} else if verbose {
+		fmt.Printf("  PASTA NÃO VAZIA (mantida): %s (%d itens restantes)\n", path, len(entries))
+	}
 
 	return nil
 }
