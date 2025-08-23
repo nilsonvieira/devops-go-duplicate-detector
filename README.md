@@ -1,16 +1,28 @@
-# Detector de Arquivos Duplicados e Pastas Vazias
+# DevOps Go Duplicate Detector
 
-Um aplicativo em Go para detectar e remover arquivos duplicados baseado no conteúdo (hash SHA-256) e padrões de nomenclatura, além de identificar e remover pastas vazias.
+Uma ferramenta robusta em Go para gerenciamento de arquivos e pastas, oferecendo múltiplas funcionalidades de limpeza e organização do sistema de arquivos.
 
-## Características
+## Funcionalidades
 
+### Detecção e Remoção de Duplicados
 - **Detecção por conteúdo**: Usa hash SHA-256 para identificar arquivos idênticos
 - **Detecção por padrão de nome**: Identifica cópias como "arquivo (2).txt", "arquivo 2.txt", etc.
-- **Remoção de pastas vazias**: Nova funcionalidade para limpar diretórios vazios
-- **Busca recursiva**: Opção para buscar em subdiretórios
-- **Modo dry-run**: Simula a operação sem deletar arquivos
-- **Verbose**: Informações detalhadas sobre o processo
-- **Relatório de saída**: Salva lista dos arquivos/pastas removidos em arquivo
+- **Algoritmo inteligente**: Prioriza manter o arquivo original mais antigo
+
+### Operações de Arquivo
+- **Remoção por tipo**: Remove todos os arquivos de uma extensão específica
+- **Remoção por nome**: Remove arquivo específico por nome
+- **Renomeação inteligente**: Normaliza nomes de arquivos de cópia para nome original
+
+### Operações de Pasta
+- **Remoção de pastas vazias**: Limpa diretórios sem conteúdo
+- **Mesclagem de pastas**: Une pastas duplicadas mantendo arquivos únicos
+
+### Recursos Gerais
+- **Busca recursiva**: Opção para processar subdiretórios
+- **Modo dry-run**: Simula operações sem realizar alterações
+- **Modo verbose**: Informações detalhadas sobre o processo
+- **Relatório de saída**: Salva log das operações realizadas
 
 ## Instalação
 
@@ -21,70 +33,105 @@ go build -o devops-go-duplicate-detector cmd/main.go
 
 ## Uso
 
-### Sintaxe básica
+### Sintaxe Geral
 ```bash
-./devops-go-duplicate-detector --directory /caminho/para/diretorio [opções]
+./devops-go-duplicate-detector [opções]
 ```
 
-### Opções disponíveis
+### Opções Disponíveis
 
-- `--directory`: Diretório para busca (obrigatório)
+#### Configurações Gerais
+- `--directory <path>`: Diretório para busca (obrigatório para a maioria das operações)
 - `--recursive`: Busca recursiva em subdiretórios
-- `--dry-run`: Apenas simula sem deletar
-- `--verbose`: Informações detalhadas
-- `--output`: Arquivo para salvar lista de arquivos/pastas removidos
-- `--nil-folders`: Busca e remove apenas pastas vazias (não processa arquivos duplicados)
-- `--help`: Exibe ajuda
+- `--dry-run`: Simula operações sem realizar alterações
+- `--verbose`: Exibe informações detalhadas do processo
+- `--output <file>`: Salva relatório das operações em arquivo
 
-### Exemplos
+#### Operações de Arquivo
+- `--del-dup`: Detecta e remove arquivos duplicados
+- `--type <ext>`: Remove todos os arquivos com extensão específica
+- `--file <name>`: Remove arquivo específico por nome
+- `--rename`: Renomeia arquivos de cópia para nome normal
 
-#### Detecção de arquivos duplicados
+#### Operações de Pasta  
+- `--nil-folders`: Remove pastas vazias
+- `--union-folder <pasta1> <pasta2> ...`: Mescla pastas duplicadas
+
+### Exemplos de Uso
+
+#### Detecção de Duplicados
 ```bash
-# Busca simples em um diretório
-./devops-go-duplicate-detector --directory /home/user/Downloads
+# Detectar e remover duplicados (teste primeiro)
+./devops-go-duplicate-detector --directory ~/Downloads --del-dup --dry-run --verbose
 
-# Busca recursiva
-./devops-go-duplicate-detector --directory /home/user/Downloads --recursive
-
-# Simular sem deletar (recomendado primeiro)
-./devops-go-duplicate-detector --directory /home/user/Downloads --dry-run --verbose
-
-# Busca recursiva com informações detalhadas
-./devops-go-duplicate-detector --directory /home/user/Downloads --recursive --verbose
-
-# Salvar relatório dos arquivos removidos
-./devops-go-duplicate-detector --directory /home/user/Downloads --output relatorio.txt
+# Executar remoção de duplicados
+./devops-go-duplicate-detector --directory ~/Downloads --del-dup --recursive
 ```
 
-#### Remoção de pastas vazias
+#### Remoção por Tipo
 ```bash
-# Buscar e remover pastas vazias (dry-run recomendado primeiro)
-./devops-go-duplicate-detector --directory /home/user/Downloads --nil-folders --dry-run
+# Remover todos os arquivos .iso
+./devops-go-duplicate-detector --directory ~/Downloads --type .iso --dry-run
 
-# Buscar e remover pastas vazias recursivamente
-./devops-go-duplicate-detector --directory /home/user/Downloads --nil-folders --recursive
-
-# Buscar pastas vazias com informações detalhadas
-./devops-go-duplicate-detector --directory /home/user/Downloads --nil-folders --verbose --dry-run
+# Remover todos os PDFs recursivamente
+./devops-go-duplicate-detector --directory ~/Documents --type pdf --recursive
 ```
 
-## Como funciona
+#### Remoção por Nome
+```bash
+# Remover arquivo específico
+./devops-go-duplicate-detector --directory ~/Downloads --file windows.iso
 
-### Detecção de arquivos duplicados
-1. **Escaneamento**: Percorre o diretório e calcula hash SHA-256 de cada arquivo
+# Buscar arquivo em subdiretórios
+./devops-go-duplicate-detector --directory ~/Documents --file documento.pdf --recursive
+```
+
+#### Renomeação de Arquivos
+```bash
+# Normalizar nomes de cópia (teste primeiro)
+./devops-go-duplicate-detector --directory ~/Documents --rename --dry-run --verbose
+
+# Executar renomeação
+./devops-go-duplicate-detector --directory ~/Documents --rename --recursive
+```
+
+#### Operações de Pastas
+```bash
+# Remover pastas vazias
+./devops-go-duplicate-detector --directory ~/Downloads --nil-folders --recursive
+
+# Mesclar pastas duplicadas no diretório atual
+./devops-go-duplicate-detector --union-folder "Pasta Original" "Pasta (1)" "Pasta (2)"
+
+# Mesclar pastas em diretório específico
+./devops-go-duplicate-detector --directory ~/Documents --union-folder "Documentos" "Documentos (1)"
+```
+
+## Como Funciona
+
+### Detecção de Duplicados
+1. **Escaneamento**: Calcula hash SHA-256 de cada arquivo no diretório
 2. **Agrupamento**: Agrupa arquivos com hash idêntico
-3. **Priorização**: Em cada grupo, identifica qual manter:
-   - Remove cópias identificadas pelo nome (ex: "arquivo (2).txt")
-   - Entre arquivos "originais", mantém o mais antigo
-4. **Remoção**: Delete os arquivos selecionados (ou simula se --dry-run)
+3. **Priorização**: Mantém o arquivo mais antigo ou o com nome original
+4. **Remoção**: Remove duplicados conforme critério estabelecido
 
-### Remoção de pastas vazias
-1. **Varredura**: Percorre o diretório identificando pastas sem conteúdo
-2. **Listagem**: Exibe todas as pastas vazias encontradas
-3. **Remoção**: Remove as pastas vazias (ou simula se --dry-run)
-4. **Relatório**: Mostra quantas pastas foram removidas
+### Remoção por Tipo/Nome
+1. **Filtro**: Identifica arquivos que correspondem ao critério
+2. **Listagem**: Exibe arquivos que serão processados
+3. **Processamento**: Remove arquivos encontrados
+4. **Relatório**: Mostra estatísticas da operação
 
-> **Nota**: O parâmetro `--nil-folders` funciona de forma independente da detecção de duplicados. Quando usado, o programa foca apenas na remoção de pastas vazias e não processa arquivos duplicados.
+### Renomeação de Arquivos
+1. **Detecção**: Identifica arquivos com padrões de cópia no nome
+2. **Verificação**: Confere se nome original está disponível
+3. **Renomeação**: Altera para nome original ou gera nome único
+4. **Confirmação**: Reporta arquivos renomeados
+
+### Mesclagem de Pastas
+1. **Análise**: Compara arquivos entre pasta original e duplicadas
+2. **Filtragem**: Remove duplicados e move arquivos únicos
+3. **Limpeza**: Remove pastas duplicadas após mesclagem
+4. **Validação**: Confirma integridade da operação
 
 ## Padrões de cópia detectados
 
@@ -95,21 +142,33 @@ go build -o devops-go-duplicate-detector cmd/main.go
 - `Copy of arquivo.txt` - Prefixo inglês
 - `Copia de arquivo.txt` - Prefixo português
 
-## Estrutura do projeto
+## Arquitetura do Projeto
 
 ```
 devops-go-duplicate-detector/
 ├── cmd/
-│   └── main.go              # Ponto de entrada e CLI
+│   └── main.go                     # Ponto de entrada da aplicação
 ├── internal/
-│   ├── filesystem/          # Operações de sistema de arquivos
-│   │   ├── file_info.go     # Estrutura de informações de arquivo
-│   │   └── scanner.go       # Scanner de diretórios
-│   └── detector/            # Lógica de detecção de duplicados  
-│       └── duplicate_detector.go
-├── go.mod                   # Módulo Go
-└── README.md               # Documentação
+│   ├── config/
+│   │   └── config.go              # Gerenciamento de configuração
+│   ├── types/
+│   │   └── types.go               # Definições de tipos e estruturas
+│   ├── operations/
+│   │   ├── common.go              # Funções utilitárias compartilhadas
+│   │   ├── file_operations.go     # Operações de arquivo
+│   │   ├── duplicate_operations.go # Operações de duplicados
+│   │   └── folder_operations.go   # Operações de pasta
+│   ├── filesystem/
+│   │   ├── file_info.go           # Estrutura de informações de arquivo
+│   │   └── scanner.go             # Scanner de diretórios e arquivos
+│   └── detector/
+│       └── duplicate_detector.go  # Algoritmos de detecção de duplicados
+├── go.mod                          # Dependências do módulo
+├── README.md                       # Documentação principal
+└── ARCHITECTURE.md                 # Documentação da arquitetura
 ```
+
+O projeto segue princípios de Clean Architecture com separação clara de responsabilidades entre as camadas.
 
 ## Segurança
 
@@ -119,26 +178,67 @@ devops-go-duplicate-detector/
 - Para pastas vazias, apenas diretórios completamente vazios são removidos
 - **Importante**: Pastas vazias são removidas permanentemente - use `--dry-run` para verificar primeiro
 
-## Casos de uso comuns
+## Casos de Uso Comuns
 
 ### Limpeza de Downloads
 ```bash
-# Verificar o que seria removido
-./devops-go-duplicate-detector --directory ~/Downloads --recursive --dry-run --verbose
+# 1. Verificar duplicados
+./devops-go-duplicate-detector --directory ~/Downloads --del-dup --recursive --dry-run --verbose
 
-# Remover arquivos duplicados
-./devops-go-duplicate-detector --directory ~/Downloads --recursive
+# 2. Remover duplicados
+./devops-go-duplicate-detector --directory ~/Downloads --del-dup --recursive
 
-# Limpar pastas vazias após remoção
-./devops-go-duplicate-detector --directory ~/Downloads --nil-folders --recursive --dry-run
+# 3. Limpar arquivos temporários
+./devops-go-duplicate-detector --directory ~/Downloads --type .tmp --recursive
+
+# 4. Remover pastas vazias
 ./devops-go-duplicate-detector --directory ~/Downloads --nil-folders --recursive
 ```
 
-### Organização de backups
+### Organização de Documentos
 ```bash
-# Encontrar duplicados em backup
-./devops-go-duplicate-detector --directory /backup --recursive --output backup-duplicados.txt --dry-run
+# Normalizar nomes de arquivos
+./devops-go-duplicate-detector --directory ~/Documents --rename --recursive --dry-run
+./devops-go-duplicate-detector --directory ~/Documents --rename --recursive
 
-# Remover apenas pastas vazias de estruturas antigas
-./devops-go-duplicate-detector --directory /backup --nil-folders --recursive --verbose
+# Mesclar pastas duplicadas
+./devops-go-duplicate-detector --directory ~/Documents --union-folder "Relatórios" "Relatórios (1)"
+
+# Remover arquivos de backup antigos
+./devops-go-duplicate-detector --directory ~/Documents --type .bak --recursive
 ```
+
+### Manutenção de Sistema
+```bash
+# Limpar logs antigos
+./devops-go-duplicate-detector --directory /var/log --type .old --recursive --dry-run
+
+# Encontrar duplicados em backup
+./devops-go-duplicate-detector --directory /backup --del-dup --recursive --output backup-report.txt
+
+# Limpeza geral com relatório
+./devops-go-duplicate-detector --directory ~/workspace --del-dup --recursive --output cleanup-report.txt
+```
+
+## Performance e Limitações
+
+- **Hash SHA-256**: Garante precisão na detecção de duplicados
+- **Memória**: Otimizado para processar grandes volumes de arquivos
+- **Velocidade**: Processamento paralelo quando possível
+- **Compatibilidade**: Linux, macOS e Windows
+
+## Desenvolvimento
+
+### Estrutura do Código
+- **Clean Architecture**: Separação clara de responsabilidades
+- **Testabilidade**: Funções modulares e injeção de dependências  
+- **Manutenibilidade**: Código organizado em pacotes específicos
+- **Extensibilidade**: Fácil adição de novas funcionalidades
+
+### Contribuição
+Para contribuir com o projeto:
+1. Faça fork do repositório
+2. Crie branch para sua feature
+3. Implemente seguindo os padrões existentes
+4. Adicione testes se aplicável
+5. Submeta pull request com descrição detalhada
