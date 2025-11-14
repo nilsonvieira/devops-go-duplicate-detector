@@ -4,17 +4,19 @@ import "time"
 
 // Config representa a configuração da aplicação
 type Config struct {
-	Directory    string
-	Recursive    bool
-	DryRun       bool
-	Verbose      bool
-	OutputFile   string
-	NilFolders   bool
-	UnionFolders []string
-	DeleteDups   bool
-	FileType     string
-	FileName     string
-	RenameFiles  bool
+	Directory     string
+	Recursive     bool
+	DryRun        bool
+	Verbose       bool
+	OutputFile    string
+	NilFolders    bool
+	UnionFolders  []string
+	DeleteDups    bool
+	FileType      string
+	FileName      string
+	RenameFiles   bool
+	DeleteFolders bool
+	ForceRemoval  bool
 }
 
 // DeletedFileInfo armazena informações sobre arquivos deletados

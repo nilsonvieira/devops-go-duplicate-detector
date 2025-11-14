@@ -42,6 +42,8 @@ func main() {
 		result, err = operations.UnionFolders(cfg, fileScanner)
 	case "delete-duplicates":
 		result, err = operations.DeleteDuplicates(cfg, fileScanner)
+	case "delete-folders":
+		result, err = operations.RemoveFolders(cfg, fileScanner)
 	case "remove-empty-folders":
 		result, err = operations.RemoveEmptyFolders(cfg, fileScanner)
 	default:

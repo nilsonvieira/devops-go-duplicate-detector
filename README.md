@@ -2,6 +2,28 @@
 
 Uma ferramenta robusta em Go para gerenciamento de arquivos e pastas, oferecendo múltiplas funcionalidades de limpeza e organização do sistema de arquivos.
 
+## ✨ Novidades
+
+### 🔥 Remoção Forçada de Pastas (--del --force)
+Remova pastas problemáticas, arquivos fantasma do OneDrive/iCloud e metadados órfãos com múltiplas estratégias agressivas:
+
+```bash
+# Remover diretórios com timeout do OneDrive
+./devops-go-duplicate-detector --directory ~/OneDrive/Downloads --del --recursive --force --verbose
+```
+
+**Resolve:**
+- Erro "fdopendir: operation timed out"
+- Pastas que não respondem no Finder
+- Metadados corrompidos de sincronização
+- Arquivos com atributos estendidos problemáticos
+
+**Estratégias de remoção:**
+1. Remove atributos estendidos (xattr)
+2. Tenta remoção padrão
+3. Altera permissões e tenta novamente
+4. Usa comandos do sistema como último recurso
+
 ## Funcionalidades
 
 ### Detecção e Remoção de Duplicados
@@ -16,7 +38,9 @@ Uma ferramenta robusta em Go para gerenciamento de arquivos e pastas, oferecendo
 
 ### Operações de Pasta
 - **Remoção de pastas vazias**: Limpa diretórios sem conteúdo
+- **Remoção forçada de pastas**: Remove pastas e subpastas (vazias ou não)
 - **Mesclagem de pastas**: Une pastas duplicadas mantendo arquivos únicos
+- **Remoção de arquivos fantasma**: Remove metadados órfãos do OneDrive/iCloud com modo força
 
 ### Recursos Gerais
 - **Busca recursiva**: Opção para processar subdiretórios
@@ -27,9 +51,17 @@ Uma ferramenta robusta em Go para gerenciamento de arquivos e pastas, oferecendo
 ## Instalação
 
 ```bash
+# Instalar dependências
 go mod tidy
+
+# Compilar o projeto
 go build -o devops-go-duplicate-detector cmd/main.go
+
+# Verificar instalação
+./devops-go-duplicate-detector --help
 ```
+
+> **Nota**: Se você já tinha uma versão anterior compilada, recompile para ter acesso às novas funcionalidades `--del` e `--force`.
 
 ## Uso
 
@@ -46,6 +78,7 @@ go build -o devops-go-duplicate-detector cmd/main.go
 - `--dry-run`: Simula operações sem realizar alterações
 - `--verbose`: Exibe informações detalhadas do processo
 - `--output <file>`: Salva relatório das operações em arquivo
+- `--force`: Modo agressivo de remoção (remove atributos estendidos, tenta múltiplas estratégias)
 
 #### Operações de Arquivo
 - `--del-dup`: Detecta e remove arquivos duplicados
@@ -53,8 +86,9 @@ go build -o devops-go-duplicate-detector cmd/main.go
 - `--file <name>`: Remove arquivo específico por nome
 - `--rename`: Renomeia arquivos de cópia para nome normal
 
-#### Operações de Pasta  
+#### Operações de Pasta
 - `--nil-folders`: Remove pastas vazias
+- `--del`: Remove pastas de forma forçada (vazias ou não)
 - `--union-folder <pasta1> <pasta2> ...`: Mescla pastas duplicadas
 
 ### Exemplos de Uso
@@ -100,11 +134,32 @@ go build -o devops-go-duplicate-detector cmd/main.go
 # Remover pastas vazias
 ./devops-go-duplicate-detector --directory ~/Downloads --nil-folders --recursive
 
+# Remover todas as pastas (teste primeiro com dry-run)
+./devops-go-duplicate-detector --directory ~/Downloads/temp --del --recursive --dry-run
+
+# Remover pastas com conteúdo
+./devops-go-duplicate-detector --directory ~/Downloads/temp --del --recursive
+
 # Mesclar pastas duplicadas no diretório atual
 ./devops-go-duplicate-detector --union-folder "Pasta Original" "Pasta (1)" "Pasta (2)"
 
 # Mesclar pastas em diretório específico
 ./devops-go-duplicate-detector --directory ~/Documents --union-folder "Documentos" "Documentos (1)"
+```
+
+#### Remoção de Arquivos Fantasma (OneDrive/iCloud)
+```bash
+# Remover arquivos fantasma do OneDrive (teste primeiro)
+./devops-go-duplicate-detector --directory ~/OneDrive/Downloads --del --recursive --force --dry-run --verbose
+
+# Executar remoção com modo força
+./devops-go-duplicate-detector --directory ~/OneDrive/Downloads --del --recursive --force --verbose
+
+# Limpar metadados órfãos do iCloud
+./devops-go-duplicate-detector --directory ~/Library/Mobile\ Documents --del --recursive --force
+
+# Limpar apenas um subdiretório problemático
+./devops-go-duplicate-detector --directory ~/OneDrive/Backup\ a\ tratar --del --force
 ```
 
 ## Como Funciona
@@ -132,6 +187,16 @@ go build -o devops-go-duplicate-detector cmd/main.go
 2. **Filtragem**: Remove duplicados e move arquivos únicos
 3. **Limpeza**: Remove pastas duplicadas após mesclagem
 4. **Validação**: Confirma integridade da operação
+
+### Remoção Forçada de Pastas (--del --force)
+1. **Coleta**: Identifica todas as pastas no diretório alvo
+2. **Análise de tamanho**: Calcula tamanho total (quando possível)
+3. **Remoção progressiva**: Usa 4 estratégias em sequência:
+   - **Estratégia 1**: Remove atributos estendidos (xattr) do macOS/OneDrive/iCloud
+   - **Estratégia 2**: Tenta remoção padrão com `os.RemoveAll`
+   - **Estratégia 3**: Altera permissões para 0777 e tenta novamente
+   - **Estratégia 4**: Usa comando do sistema `rm -rf` como último recurso
+4. **Relatório**: Informa sucessos, falhas e sugere ações para casos persistentes
 
 ## Padrões de cópia detectados
 
@@ -176,7 +241,14 @@ O projeto segue princípios de Clean Architecture com separação clara de respo
 - O programa mantém sempre o arquivo mais antigo quando não há padrão de nome claro
 - Arquivos são comparados por conteúdo (SHA-256), garantindo que apenas duplicatas exatas sejam removidas
 - Para pastas vazias, apenas diretórios completamente vazios são removidos
-- **Importante**: Pastas vazias são removidas permanentemente - use `--dry-run` para verificar primeiro
+- **Importante**: Pastas são removidas permanentemente - use `--dry-run` para verificar primeiro
+
+### Modo Força (--force)
+- **Use com cautela**: O modo `--force` é mais agressivo e pode remover arquivos que estão apenas temporariamente inacessíveis
+- **Feche aplicativos**: Antes de usar `--force` em diretórios sincronizados (OneDrive, iCloud), feche as aplicações de sincronização
+- **Não requer sudo**: O modo força não usa privilégios administrativos - arquivos protegidos do sistema permanecem seguros
+- **Múltiplas estratégias**: Tenta 4 métodos diferentes antes de desistir, reportando falhas claramente
+- **Recomendação**: Use `--force` apenas quando tiver certeza de que precisa remover arquivos/pastas problemáticas
 
 ## Casos de Uso Comuns
 
@@ -220,12 +292,88 @@ O projeto segue princípios de Clean Architecture com separação clara de respo
 ./devops-go-duplicate-detector --directory ~/workspace --del-dup --recursive --output cleanup-report.txt
 ```
 
+### Limpeza de OneDrive/iCloud (Arquivos Fantasma)
+```bash
+# IMPORTANTE: Feche o OneDrive/iCloud antes de executar!
+
+# 1. Identificar diretórios problemáticos
+./devops-go-duplicate-detector --directory ~/OneDrive --del --recursive --dry-run --verbose
+
+# 2. Tentar remoção normal primeiro
+./devops-go-duplicate-detector --directory ~/OneDrive/Backup\ a\ tratar --del --recursive
+
+# 3. Se falhar com timeout, usar modo força
+./devops-go-duplicate-detector --directory ~/OneDrive/Backup\ a\ tratar --del --recursive --force --verbose
+
+# 4. Verificar se foram removidos
+ls -la ~/OneDrive/Backup\ a\ tratar
+
+# 5. Reabrir OneDrive/iCloud após limpeza
+open -a OneDrive
+
+# Caso específico: Remover apenas um subdiretório travado
+./devops-go-duplicate-detector --directory ~/OneDrive/Downloads/Workspace/Debugs --del --force --verbose
+```
+
+**Problemas Comuns Resolvidos:**
+- Erro "fdopendir: operation timed out"
+- Pastas que não respondem no Finder
+- Metadados órfãos de sincronização
+- Diretórios que não podem ser deletados manualmente
+- Arquivos com atributos estendidos corrompidos
+
 ## Performance e Limitações
 
 - **Hash SHA-256**: Garante precisão na detecção de duplicados
 - **Memória**: Otimizado para processar grandes volumes de arquivos
 - **Velocidade**: Processamento paralelo quando possível
 - **Compatibilidade**: Linux, macOS e Windows
+
+### Modo Força (--force)
+- **Plataformas**: Funciona melhor em macOS e Linux (usa `xattr` e `rm`)
+- **Windows**: Funcionalidade limitada - algumas estratégias não se aplicam
+- **Desempenho**: Mais lento devido às múltiplas tentativas de remoção
+- **Resiliência**: Continua execução mesmo com diretórios inacessíveis
+- **Relatórios**: Fornece feedback detalhado sobre falhas e sucessos
+
+## Solução de Problemas
+
+### Erro "fdopendir: operation timed out"
+```bash
+# Este erro ocorre com arquivos fantasma do OneDrive/iCloud
+# Solução: Use o modo --force
+./devops-go-duplicate-detector --directory ~/OneDrive/pasta-problema --del --recursive --force --verbose
+```
+
+### Erro "permission denied"
+```bash
+# Diretórios pulados por permissão são reportados automaticamente
+# Solução 1: Verifique permissões manualmente
+ls -la caminho/do/diretorio
+
+# Solução 2: Use --force para tentar alterar permissões
+./devops-go-duplicate-detector --directory ~/pasta --del --force
+```
+
+### Arquivos não são removidos mesmo com --force
+```bash
+# Se mesmo com --force alguns arquivos persistem:
+
+# 1. Feche todos os aplicativos que possam estar usando os arquivos
+killall OneDrive
+killall Finder
+
+# 2. Tente novamente
+./devops-go-duplicate-detector --directory ~/OneDrive/pasta --del --force --verbose
+
+# 3. Se ainda falhar, siga as sugestões exibidas no relatório final
+```
+
+### Verificar o que será removido antes de executar
+```bash
+# SEMPRE use --dry-run primeiro para ver o que será afetado
+./devops-go-duplicate-detector --directory ~/pasta --del --recursive --dry-run --verbose
+```
 
 ## Desenvolvimento
 

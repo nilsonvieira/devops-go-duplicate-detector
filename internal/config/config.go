@@ -14,7 +14,7 @@ func ParseFlags() (*types.Config, error) {
 	config := &types.Config{}
 	var unionFoldersFlag string
 
-	flag.StringVar(&config.Directory, "directory", "", "Diretório para busca (obrigatório para --del-dup, --nil-folders, --type, --file e --rename)")
+	flag.StringVar(&config.Directory, "directory", "", "Diretório para busca (obrigatório para --del-dup, --nil-folders, --type, --file, --rename e --del)")
 	flag.BoolVar(&config.Recursive, "recursive", false, "Busca recursiva em subdiretórios")
 	flag.BoolVar(&config.DryRun, "dry-run", false, "Apenas simula a remoção sem deletar arquivos")
 	flag.BoolVar(&config.Verbose, "verbose", false, "Exibe informações detalhadas")
@@ -24,6 +24,8 @@ func ParseFlags() (*types.Config, error) {
 	flag.StringVar(&config.FileType, "type", "", "Remove todos os arquivos com a extensão especificada (ex: --type .iso)")
 	flag.StringVar(&config.FileName, "file", "", "Remove arquivo específico pelo nome (ex: --file windows.iso)")
 	flag.BoolVar(&config.RenameFiles, "rename", false, "Renomeia arquivos de cópia para nome normal (remove (1), (2), etc.)")
+	flag.BoolVar(&config.DeleteFolders, "del", false, "Remove pastas de forma forçada (vazias ou não)")
+	flag.BoolVar(&config.ForceRemoval, "force", false, "Modo agressivo: remove arquivos/pastas fantasma do OneDrive e outros stubborns")
 	flag.StringVar(&unionFoldersFlag, "union-folder", "", "Mescla pastas duplicadas (ex: --union-folder \"A2H SOLUTIONS\" \"A2H SOLUTIONS (1)\")")
 
 	flag.Usage = func() {
@@ -37,6 +39,8 @@ func ParseFlags() (*types.Config, error) {
 		fmt.Fprintf(os.Stderr, "  %s --directory /home/user/Downloads --file windows.iso\n", os.Args[0])
 		fmt.Fprintf(os.Stderr, "  %s --directory /home/user/Downloads --rename --recursive --verbose\n", os.Args[0])
 		fmt.Fprintf(os.Stderr, "  %s --directory /home/user/Downloads --nil-folders\n", os.Args[0])
+		fmt.Fprintf(os.Stderr, "  %s --directory /home/user/Downloads --del --recursive --dry-run\n", os.Args[0])
+		fmt.Fprintf(os.Stderr, "  %s --directory /home/user/OneDrive --del --recursive --force --verbose\n", os.Args[0])
 		fmt.Fprintf(os.Stderr, "  %s --directory /home/user/Documents --union-folder \"A2H SOLUTIONS\" \"A2H SOLUTIONS (1)\"\n", os.Args[0])
 		fmt.Fprintf(os.Stderr, "  %s --union-folder \"Pasta Original\" \"Pasta Cópia\"\n", os.Args[0])
 	}
@@ -60,8 +64,8 @@ func ParseFlags() (*types.Config, error) {
 func ValidateConfig(config *types.Config) error {
 	// Verificar se pelo menos uma funcionalidade foi especificada
 	if len(config.UnionFolders) == 0 && !config.DeleteDups && !config.NilFolders &&
-		config.FileType == "" && config.FileName == "" && !config.RenameFiles {
-		return fmt.Errorf("especifique pelo menos uma funcionalidade: --del-dup, --nil-folders, --type, --file, --rename ou --union-folder")
+		config.FileType == "" && config.FileName == "" && !config.RenameFiles && !config.DeleteFolders {
+		return fmt.Errorf("especifique pelo menos uma funcionalidade: --del-dup, --nil-folders, --type, --file, --rename, --del ou --union-folder")
 	}
 
 	// Validar union-folders se especificado
@@ -86,8 +90,8 @@ func ValidateConfig(config *types.Config) error {
 
 	// Para funcionalidades que precisam de directory, validar se foi especificado
 	if (config.DeleteDups || config.NilFolders || config.FileType != "" ||
-		config.FileName != "" || config.RenameFiles) && config.Directory == "" {
-		return fmt.Errorf("o parâmetro --directory é obrigatório para --del-dup, --nil-folders, --type, --file e --rename")
+		config.FileName != "" || config.RenameFiles || config.DeleteFolders) && config.Directory == "" {
+		return fmt.Errorf("o parâmetro --directory é obrigatório para --del-dup, --nil-folders, --type, --file, --rename e --del")
 	}
 
 	// Validação do diretório se especificado
@@ -144,6 +148,8 @@ func GetOperationType(config *types.Config) string {
 		return "union-folders"
 	case config.DeleteDups:
 		return "delete-duplicates"
+	case config.DeleteFolders:
+		return "delete-folders"
 	case config.NilFolders:
 		return "remove-empty-folders"
 	default:
